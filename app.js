@@ -1,75 +1,170 @@
-const cron = require("node-cron");
+const express = require("express");
+const cors = require("cors");
 const mysql = require("mysql2");
+const axios = require("axios");
+const cron = require("node-cron");
 
-const db = mysql.createConnection({
+const app = express();
+app.use(cors({
+    origin: '*', // Allow all origins (open for local HTML file)
+    methods: ['GET', 'POST', 'PUT', 'DELETE'],
+    allowedHeaders: ['Content-Type']
+})); // Enable CORS for all routes
+app.use(express.json()); // Parse JSON bodies
+app.use(express.static(__dirname, { type: 'text/html' })); // Serve frontend.html and static files
+
+// Explicitly serve frontend
+app.get('/frontend.html', (req, res) => {
+    res.sendFile(__dirname + '/frontend.html');
+});
+
+const PORT = 3000;
+
+const db = mysql.createPool({
     host: "localhost",
     user: "root",
     password: "mysql",
-    database: "smart_irrigation"
+    database: "smart_irrigation",
+    waitForConnections: true,
+    connectionLimit: 10,
+    queueLimit: 0
 });
 
-db.connect((err) => {
-    if (err) {
-        console.error("Database connection failed:", err);
-        return;
-    }
-    console.log("Connected to MySQL Database ✅");
-});
-const express = require("express");
-
-const app = express();
-const PORT = 3000;
+// Test the pool on startup
+db.promise().query("SELECT 1")
+    .then(() => console.log("Connected to MySQL Database ✅"))
+    .catch(err => console.error("Database connection failed:", err));
 
 app.get("/", (req, res) => {
     res.send("Smart Irrigation Backend Running 🌱");
 });
 
+// Get all crops for dropdown
+app.get("/crops", async (req, res) => {
+    try {
+        const [crops] = await db.promise().query("SELECT id, name, min_moisture, max_moisture FROM crops ORDER BY name");
+        res.json(crops);
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Failed to fetch crops");
+    }
+});
+
+// Get all soil types for dropdown
+app.get("/soil-types", async (req, res) => {
+    try {
+        const [soilTypes] = await db.promise().query("SELECT id, name, retention_factor FROM soil_types ORDER BY name");
+        res.json(soilTypes);
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Failed to fetch soil types");
+    }
+});
+
+// Get all users
+app.get("/users", async (req, res) => {
+    try {
+        const [users] = await db.promise().query("SELECT id, name, email, created_at FROM users ORDER BY created_at DESC");
+        res.json(users);
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Failed to fetch users");
+    }
+});
+
 app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
 });
-const axios = require("axios");
+
+// On-demand sensor simulation for a single field
+app.get("/simulate-sensors", async (req, res) => {
+    try {
+        const fieldId = req.query.field_id;
+        if (!fieldId) return res.status(400).json({ error: "field_id required" });
+
+        // Get last moisture reading
+        const [lastReading] = await db.promise().query(`
+            SELECT soil_moisture FROM sensor_data
+            WHERE field_id = ? ORDER BY recorded_at DESC LIMIT 1
+        `, [fieldId]);
+
+        let moisture = lastReading.length === 0
+            ? Math.floor(Math.random() * (60 - 40 + 1)) + 40
+            : lastReading[0].soil_moisture;
+
+        // Evaporation
+        moisture -= Math.random() * 2;
+
+        // Weather effect
+        const [weatherRows] = await db.promise().query(`
+            SELECT temperature, rainfall_mm FROM weather_data
+            WHERE field_id = ? ORDER BY recorded_at DESC LIMIT 1
+        `, [fieldId]);
+        if (weatherRows.length > 0) {
+            moisture -= (weatherRows[0].temperature - 25) * 0.05;
+            moisture += weatherRows[0].rainfall_mm * 0.8;
+        }
+
+        // Irrigation effect
+        const [irrigation] = await db.promise().query(`
+            SELECT status, water_amount FROM irrigation_logs
+            WHERE field_id = ? ORDER BY decision_time DESC LIMIT 1
+        `, [fieldId]);
+        if (irrigation.length > 0 && irrigation[0].status === "ON") {
+            moisture += irrigation[0].water_amount / 100;
+        }
+
+        moisture = Math.max(10, Math.min(90, moisture));
+
+        await db.promise().query(
+            "INSERT INTO sensor_data (field_id, soil_moisture) VALUES (?, ?)",
+            [fieldId, moisture]
+        );
+
+        res.json({ message: "Sensor simulated successfully", soil_moisture: moisture });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Sensor simulation failed");
+    }
+});
 
 app.get("/add-field", async (req, res) => {
     try {
-const { user_id, crop_id, soil_type_id, field_area, location } = req.query;
+        const { user_id, crop_id, soil_type_id, field_area, location } = req.query;
 
-if (!user_id || !crop_id || !soil_type_id || !field_area || !location) {
-    return res.status(400).json({ error: "All field details are required" });
-}
+        if (!user_id || !crop_id || !soil_type_id || !field_area || !location) {
+            return res.status(400).json({ error: "All field details are required" });
+        }
 
         // 🔎 Convert location → lat/long
         const geoResponse = await axios.get(
             `https://geocoding-api.open-meteo.com/v1/search?name=${location}&count=1`
         );
 
-        if (!geoResponse.data.results) {
+        if (!geoResponse.data.results || geoResponse.data.results.length === 0) {
             return res.status(404).json({ error: "Location not found" });
         }
 
         const latitude = geoResponse.data.results[0].latitude;
         const longitude = geoResponse.data.results[0].longitude;
 
-        // 💾 Store in database
-db.query(
-  "INSERT INTO fields (user_id, crop_id, soil_type_id, field_area, location, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  [user_id, crop_id, soil_type_id, field_area, location, latitude, longitude],
-  (err, result) => {
-      if (err) {
-          console.error(err);
-          return res.status(500).send("Insert failed");
-      }
+        // 💾 Store in database using promises
+        const [result] = await db.promise().query(
+            "INSERT INTO fields (user_id, crop_id, soil_type_id, field_area, location, latitude, longitude) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            [user_id, crop_id, soil_type_id, field_area, location, latitude, longitude]
+        );
 
-      res.json({
-          message: "Field added successfully ✅",
-          latitude,
-          longitude
-      });
-  }
-);
+        res.json({
+            message: "Field added successfully ✅",
+            fieldId: result.insertId,
+            latitude,
+            longitude
+        });
 
     } catch (error) {
         console.error(error);
-        res.status(500).send("Something went wrong");
+        res.status(500).json({ error: "Failed to add field: " + error.message });
     }
 });
 app.get("/fields", async (req, res) => {
@@ -135,45 +230,45 @@ app.get("/weather", async (req, res) => {
             return res.status(400).json({ error: "field_id required" });
         }
 
-        // 🔎 Get field from DB
-        db.query("SELECT * FROM fields WHERE id = ?", [fieldId], async (err, results) => {
-            if (err || results.length === 0) {
-                return res.status(404).json({ error: "Field not found" });
-            }
+        // 🔎 Get field from DB using promises
+        const [fields] = await db.promise().query("SELECT * FROM fields WHERE id = ?", [fieldId]);
+        
+        if (fields.length === 0) {
+            return res.status(404).json({ error: "Field not found" });
+        }
 
-            const { latitude, longitude } = results[0];
+        const { latitude, longitude } = fields[0];
 
-            // 🌦 Fetch weather using stored coordinates
-            const response = await axios.get(
-                `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,precipitation,rain,wind_speed_10m`
-            );
+        // 🌦 Fetch weather using stored coordinates
+        const response = await axios.get(
+            `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,precipitation,rain,wind_speed_10m`
+        );
 
-            const current = response.data.current;
+        const current = response.data.current;
 
-            const temperature = current.temperature_2m;
-            const humidity = current.relative_humidity_2m;
-            const rainfall = current.rain;
-            const windSpeed = current.wind_speed_10m;
-            const rainPredicted = rainfall > 0;
+        const temperature = current.temperature_2m;
+        const humidity = current.relative_humidity_2m;
+        const rainfall = current.rain;
+        const windSpeed = current.wind_speed_10m;
+        const rainPredicted = rainfall > 0;
 
-            // 💾 Insert weather data
-            db.query(
-                "INSERT INTO weather_data (field_id, temperature, humidity, rain_predicted, rainfall_mm, wind_speed) VALUES (?, ?, ?, ?, ?, ?)",
-                [fieldId, temperature, humidity, rainPredicted, rainfall, windSpeed]
-            );
+        // 💾 Insert weather data using promises
+        await db.promise().query(
+            "INSERT INTO weather_data (field_id, temperature, humidity, rain_predicted, rainfall_mm, wind_speed) VALUES (?, ?, ?, ?, ?, ?)",
+            [fieldId, temperature, humidity, rainPredicted, rainfall, windSpeed]
+        );
 
-            res.json({
-                message: "Weather saved dynamically 🌱",
-                temperature,
-                humidity,
-                rainfall,
-                windSpeed
-            });
+        res.json({
+            message: "Weather saved dynamically 🌱",
+            temperature,
+            humidity,
+            rainfall,
+            windSpeed
         });
 
     } catch (error) {
         console.error(error);
-        res.status(500).send("Error fetching weather");
+        res.status(500).json({ error: "Error fetching weather: " + error.message });
     }
 });
 app.get("/irrigation-logs", async (req, res) => {
@@ -200,6 +295,8 @@ app.get("/system-status", async (req, res) => {
         const fieldId = req.query.field_id;
         if (!fieldId) return res.status(400).json({ error: "field_id required" });
 
+        console.log("Fetching system status for field_id:", fieldId);
+
         // Field info
         const [fields] = await db.promise().query(`
             SELECT f.id, f.field_area, f.location, c.name AS crop, s.name AS soil_type
@@ -208,6 +305,7 @@ app.get("/system-status", async (req, res) => {
             JOIN soil_types s ON f.soil_type_id = s.id
             WHERE f.id = ?
         `, [fieldId]);
+        console.log("Fields result:", fields);
         if (fields.length === 0) return res.status(404).json({ error: "Field not found" });
 
         // Latest weather
@@ -218,6 +316,7 @@ app.get("/system-status", async (req, res) => {
             ORDER BY recorded_at DESC
             LIMIT 1
         `, [fieldId]);
+        console.log("Weather result:", weatherRows);
 
         // Latest moisture
         const [moistureRows] = await db.promise().query(`
@@ -227,6 +326,7 @@ app.get("/system-status", async (req, res) => {
             ORDER BY recorded_at DESC
             LIMIT 1
         `, [fieldId]);
+        console.log("Moisture result:", moistureRows);
 
         // Last irrigation
         const [lastIrrigation] = await db.promise().query(`
@@ -236,6 +336,7 @@ app.get("/system-status", async (req, res) => {
             ORDER BY decision_time DESC
             LIMIT 1
         `, [fieldId]);
+        console.log("Irrigation result:", lastIrrigation);
 
         res.json({
             field: fields[0],
@@ -245,7 +346,7 @@ app.get("/system-status", async (req, res) => {
         });
 
     } catch (error) {
-        console.error(error);
+        console.error("System status error:", error);
         res.status(500).send("Failed to fetch system status");
     }
 });
@@ -616,4 +717,255 @@ cron.schedule("0 */3 * * *", () => {
     console.log("Running automatic irrigation checks...");
     runIrrigationForAllFields();
 
+});
+
+// Manual irrigation control endpoints
+app.post("/manual-irrigation", async (req, res) => {
+    try {
+        const { field_id, action, water_amount } = req.body;
+
+        if (!field_id || !action) {
+            return res.status(400).json({ error: "field_id and action required" });
+        }
+
+        if (!['start', 'stop'].includes(action)) {
+            return res.status(400).json({ error: "action must be 'start' or 'stop'" });
+        }
+
+        let status, reason, amount = 0;
+
+        if (action === 'start') {
+            status = 'ON';
+            reason = 'Manual irrigation started';
+            amount = water_amount || 100; // default 100 liters if not specified
+        } else {
+            status = 'OFF';
+            reason = 'Manual irrigation stopped';
+        }
+
+        await db.promise().query(`
+            INSERT INTO irrigation_logs 
+            (field_id, water_amount, status, reason)
+            VALUES (?, ?, ?, ?)
+        `, [field_id, amount, status, reason]);
+
+        res.json({
+            message: `Irrigation ${action}ed successfully`,
+            status,
+            reason,
+            water_amount: amount
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Manual irrigation failed");
+    }
+});
+
+// Add sensor data endpoint
+app.post("/add-sensor-data", async (req, res) => {
+    try {
+        const { field_id, soil_moisture } = req.body;
+
+        if (!field_id || soil_moisture === undefined) {
+            return res.status(400).json({ error: "field_id and soil_moisture required" });
+        }
+
+        await db.promise().query(`
+            INSERT INTO sensor_data (field_id, soil_moisture)
+            VALUES (?, ?)
+        `, [field_id, parseFloat(soil_moisture)]);
+
+        res.json({ message: "Sensor data added successfully" });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Failed to add sensor data");
+    }
+});
+
+// Add weather data endpoint
+app.post("/add-weather-data", async (req, res) => {
+    try {
+        const { field_id, temperature, humidity, rainfall_mm, wind_speed } = req.body;
+
+        if (!field_id || temperature === undefined || humidity === undefined || rainfall_mm === undefined || wind_speed === undefined) {
+            return res.status(400).json({ error: "All weather fields required" });
+        }
+
+        const rain_predicted = rainfall_mm > 0;
+
+        await db.promise().query(`
+            INSERT INTO weather_data (field_id, temperature, humidity, rain_predicted, rainfall_mm, wind_speed)
+            VALUES (?, ?, ?, ?, ?, ?)
+        `, [field_id, parseFloat(temperature), parseFloat(humidity), rain_predicted, parseFloat(rainfall_mm), parseFloat(wind_speed)]);
+
+        res.json({ message: "Weather data added successfully" });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).send("Failed to add weather data");
+    }
+});
+
+// Save user info endpoint
+app.post("/save-user", async (req, res) => {
+    try {
+        const { name, email } = req.body;
+
+        if (!name || !email) {
+            return res.status(400).json({ error: "Name and email required" });
+        }
+
+        // Check if user already exists
+        const [existingUser] = await db.promise().query(
+            "SELECT id FROM users WHERE email = ?",
+            [email]
+        );
+
+        let userId;
+        if (existingUser.length > 0) {
+            // Update existing user
+            userId = existingUser[0].id;
+            await db.promise().query(
+                "UPDATE users SET name = ? WHERE email = ?",
+                [name, email]
+            );
+            console.log(`User updated: ${userId} - ${email}`);
+        } else {
+            // Create new user with unique username based on timestamp
+            const timestamp = Date.now();
+            const username = email.split('@')[0] + "_" + timestamp;
+            const password = "temp_" + timestamp; // Simple temp password
+            
+            const [result] = await db.promise().query(
+                "INSERT INTO users (name, username, email, password) VALUES (?, ?, ?, ?)",
+                [name, username, email, password]
+            );
+            userId = result.insertId;
+            console.log(`User created: ${userId} - ${email}`);
+        }
+
+        res.json({ 
+            message: "User saved successfully", 
+            userId: userId,
+            name: name,
+            email: email
+        });
+
+    } catch (error) {
+        console.error("User save error:", error);
+        res.status(500).json({ error: "Failed to save user: " + error.message });
+    }
+});
+
+// Get user fields endpoint
+app.get("/user-fields", async (req, res) => {
+    try {
+        const userId = req.query.user_id;
+        if (!userId) {
+            return res.status(400).json({ error: "user_id required" });
+        }
+
+        const [fields] = await db.promise().query(`
+            SELECT f.id,
+                   f.field_area,
+                   f.location,
+                   f.latitude,
+                   f.longitude,
+                   c.name AS crop,
+                   s.name AS soil_type,
+                   c.min_moisture,
+                   c.max_moisture
+            FROM fields f
+            JOIN crops c ON f.crop_id = c.id
+            JOIN soil_types s ON f.soil_type_id = s.id
+            WHERE f.user_id = ?
+            ORDER BY f.created_at DESC
+        `, [userId]);
+
+        res.json(fields);
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to fetch user fields" });
+    }
+});
+
+// Get field analytics endpoint
+app.get("/field-analytics", async (req, res) => {
+    try {
+        const fieldId = req.query.field_id;
+        const days = parseInt(req.query.days) || 7; // Default 7 days
+
+        if (!fieldId) {
+            return res.status(400).json({ error: "field_id required" });
+        }
+
+        // Total water used in last N days
+        const [waterUsage] = await db.promise().query(`
+            SELECT SUM(water_amount) AS total_water,
+                   COUNT(*) AS irrigation_events,
+                   AVG(water_amount) AS avg_water
+            FROM irrigation_logs
+            WHERE field_id = ? AND decision_time >= DATE_SUB(NOW(), INTERVAL ? DAY)
+        `, [fieldId, days]);
+
+        // Average moisture in last N days
+        const [moistureStats] = await db.promise().query(`
+            SELECT AVG(soil_moisture) AS avg_moisture,
+                   MAX(soil_moisture) AS max_moisture,
+                   MIN(soil_moisture) AS min_moisture
+            FROM sensor_data
+            WHERE field_id = ? AND recorded_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+        `, [fieldId, days]);
+
+        // Weather summary
+        const [weatherStats] = await db.promise().query(`
+            SELECT AVG(temperature) AS avg_temp,
+                   MAX(temperature) AS max_temp,
+                   MIN(temperature) AS min_temp,
+                   SUM(rainfall_mm) AS total_rainfall,
+                   AVG(humidity) AS avg_humidity
+            FROM weather_data
+            WHERE field_id = ? AND recorded_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+        `, [fieldId, days]);
+
+        res.json({
+            period_days: days,
+            water_usage: waterUsage[0],
+            moisture: moistureStats[0],
+            weather: weatherStats[0]
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to fetch analytics" });
+    }
+});
+
+// Continuous monitoring endpoint
+app.get("/system-health", async (req, res) => {
+    try {
+        // Get total fields, active users, total irrigation events
+        const [stats] = await db.promise().query(`
+            SELECT 
+                (SELECT COUNT(*) FROM fields) AS total_fields,
+                (SELECT COUNT(*) FROM users) AS total_users,
+                (SELECT COUNT(*) FROM irrigation_logs) AS total_irrigations,
+                (SELECT COUNT(*) FROM sensor_data) AS total_sensor_readings,
+                (SELECT COUNT(*) FROM irrigation_logs WHERE status='ON') AS active_irrigations
+        `);
+
+        res.json({
+            status: "System Healthy ✅",
+            database_connection: true,
+            timestamp: new Date(),
+            statistics: stats[0]
+        });
+
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "System health check failed", status: "Error" });
+    }
 });

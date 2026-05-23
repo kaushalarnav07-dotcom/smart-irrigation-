@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartIrrigate Pro | Advanced Irrigation Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 24px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+        .glass-card:hover {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+        }
+        .btn-loading {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+        .fade-in {
+            animation: fadeIn 0.6s ease-out;
+        }
+        .slide-up {
+            animation: slideUp 0.8s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .login-container {
+            position: relative;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f4c3a 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+        
+        .login-bg-animate {
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(16, 185, 129, 0.1) 1px, transparent 1px);
+            background-size: 50px 50px;
+            animation: moveBackground 20s linear infinite;
+        }
+        
+        @keyframes moveBackground {
+            0% { transform: translate(0, 0); }
+            100% { transform: translate(50px, 50px); }
+        }
+        
+        .login-content {
+            position: relative;
+            z-index: 10;
+        }
+        
+        .login-icon-large {
+            animation: floatIcon 3s ease-in-out infinite;
+        }
+        
+        @keyframes floatIcon {
+            0%, 100% { transform: translateY(0px) scale(1); }
+            50% { transform: translateY(-20px) scale(1.05); }
+        }
+        
+        .input-focus-gradient {
+            transition: all 0.3s ease;
+        }
+        
+        .input-focus-gradient:focus {
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.3), inset 0 0 10px rgba(16, 185, 129, 0.1);
+        }
+        
+        .button-submit-shine {
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .button-submit-shine::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            animation: slideShine 2s infinite;
+        }
+        
+        @keyframes slideShine {
+            0% { left: -100%; }
+            100% { left: 100%; }
+        }
+        .status-indicator {
+            position: relative;
+        }
+        .status-indicator::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.1), transparent);
+            transform: translateX(-100%);
+            animation: shimmer 2s infinite;
+        }
+        @keyframes shimmer {
+            100% { transform: translateX(100%); }
+        }
+        .metric-value {
+            background: linear-gradient(45deg, #10b981, #06b6d4);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+    </style>
+</head>
+<body class="gradient-bg min-h-screen font-sans text-slate-200 overflow-x-hidden">
+
+    <div id="login-modal" class="login-container">
+        <div class="login-bg-animate"></div>
+        
+        <div class="login-content">
+            <div class="glass-card p-12 w-full max-w-md mx-4 slide-up">
+                <div class="text-center mb-10">
+                    <div class="p-6 bg-gradient-to-br from-emerald-500 via-teal-500 to-cyan-600 rounded-3xl shadow-2xl inline-block mb-6 login-icon-large">
+                        <i data-lucide="droplets" class="w-12 h-12 text-white"></i>
+                    </div>
+                    
+                    <h1 class="text-4xl font-black tracking-tight mb-3">
+                        <span class="bg-gradient-to-r from-emerald-400 via-teal-400 to-cyan-400 bg-clip-text text-transparent">
+                            SmartIrrigate Pro
+                        </span>
+                    </h1>
+                    <p class="text-slate-400 text-sm">Advanced Agricultural Intelligence Platform</p>
+                    <div class="mt-4 flex items-center justify-center gap-2">
+                        <div class="h-1 w-8 bg-gradient-to-r from-emerald-400 to-cyan-400 rounded"></div>
+                        <div class="text-emerald-400 text-xs font-bold">Intelligent Farming</div>
+                        <div class="h-1 w-8 bg-gradient-to-r from-cyan-400 to-emerald-400 rounded"></div>
+                    </div>
+                </div>
+                
+                <form id="login-form" class="space-y-5">
+                    <div class="group">
+                        <label class="block text-slate-300 text-sm font-semibold mb-3 flex items-center gap-2">
+                            <i data-lucide="user" class="w-4 h-4 text-emerald-400"></i>
+                            Full Name
+                        </label>
+                        <input 
+                            type="text" 
+                            id="login-name" 
+                            class="w-full bg-slate-800/50 border border-slate-600 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 input-focus-gradient transition-all duration-300 placeholder-slate-500" 
+                            placeholder="Enter your name" 
+                            required
+                        >
+                    </div>
+                    
+                    <div class="group">
+                        <label class="block text-slate-300 text-sm font-semibold mb-3 flex items-center gap-2">
+                            <i data-lucide="mail" class="w-4 h-4 text-emerald-400"></i>
+                            Email ID
+                        </label>
+                        <input 
+                            type="email" 
+                            id="login-email" 
+                            class="w-full bg-slate-800/50 border border-slate-600 rounded-xl px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 input-focus-gradient transition-all duration-300 placeholder-slate-500" 
+                            placeholder="your.email@farm.com" 
+                            required
+                        >
+                    </div>
+                    
+                    <button 
+                        type="submit" 
+                        class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-4 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 hover:shadow-2xl shadow-lg flex items-center justify-center gap-3 button-submit-shine mt-8 text-base"
+                    >
+                        <i data-lucide="arrow-right" class="w-5 h-5"></i>
+                        Continue to Dashboard
+                    </button>
+                </form>
+                
+                <div class="mt-8 pt-6 border-t border-slate-700">
+                    <p class="text-slate-400 text-xs text-center">
+                        💡 <span class="text-emerald-400 font-semibold">Pro Tip:</span> Use any name and email to get started instantly
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="dashboard-container" class="max-w-7xl mx-auto px-4 py-6 hidden">
+        <!-- Header -->
+        <header class="glass-card p-6 mb-8 slide-up">
+            <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
+                <div class="flex items-center gap-4">
+                    <div class="p-3 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-2xl shadow-lg">
+                        <i data-lucide="droplets" class="w-8 h-8 text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-3xl font-black tracking-tight bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
+                            SmartIrrigate Pro
+                        </h1>
+                        <p class="text-slate-400 text-sm mt-1">Advanced Agricultural Intelligence Platform</p>
+                    </div>
+                </div>
+                <nav class="flex items-center gap-6">
+                    <button id="dashboard-btn" class="text-slate-300 hover:text-emerald-400 transition-colors duration-200 font-medium cursor-pointer">Dashboard</button>
+                    <button id="analytics-btn" class="text-slate-300 hover:text-emerald-400 transition-colors duration-200 font-medium cursor-pointer">Analytics</button>
+                    <button id="settings-btn" class="text-slate-300 hover:text-emerald-400 transition-colors duration-200 font-medium cursor-pointer">Settings</button>
+                    <div class="bg-slate-700/50 backdrop-blur-md px-4 py-2 rounded-xl border border-slate-600 flex items-center gap-3 status-indicator">
+                        <div class="relative flex h-3 w-3">
+                            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                            <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                        </div>
+                        <span class="text-xs font-bold text-slate-300 uppercase tracking-widest">System Online</span>
+                    </div>
+                    <span id="user-display" class="text-slate-400 text-sm ml-6">User: <span id="username-display" class="text-emerald-400 font-bold">--</span></span>
+                    <button id="logout-btn" class="text-slate-300 hover:text-red-400 transition-colors duration-200 font-medium cursor-pointer text-sm bg-red-500/10 hover:bg-red-500/20 px-3 py-1 rounded-lg flex items-center gap-2">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                        Logout
+                    </button>
+                </nav>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <div class="glass-card p-6 fade-in">
+                <div class="flex justify-between items-start mb-4">
+                    <div class="p-3 bg-gradient-to-br from-blue-500 to-cyan-600 rounded-xl shadow-lg">
+                        <i data-lucide="waves" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Soil Moisture</span>
+                </div>
+                <h2 id="moisture-val" class="text-4xl font-black metric-value mb-2">--%</h2>
+                <div class="w-full bg-slate-700 rounded-full h-2">
+                    <div id="moisture-bar" class="bg-gradient-to-r from-blue-500 to-cyan-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                </div>
+            </div>
+            <div class="glass-card p-6 fade-in">
+                <div class="flex justify-between items-start mb-4">
+                    <div class="p-3 bg-gradient-to-br from-orange-500 to-red-600 rounded-xl shadow-lg">
+                        <i data-lucide="thermometer" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Temperature</span>
+                </div>
+                <h2 id="temp-val" class="text-4xl font-black text-orange-400 mb-2">--°C</h2>
+                <p class="text-slate-400 text-sm">Current field temperature</p>
+            </div>
+            <div class="glass-card p-6 fade-in">
+                <div class="flex justify-between items-start mb-4">
+                    <div class="p-3 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl shadow-lg">
+                        <i data-lucide="cloud-rain" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Rainfall</span>
+                </div>
+                <h2 id="rain-val" class="text-4xl font-black text-indigo-400 mb-2">--mm</h2>
+                <p class="text-slate-400 text-sm">Last 24 hours</p>
+            </div>
+            <div class="glass-card p-6 fade-in">
+                <div class="flex justify-between items-start mb-4">
+                    <div class="p-3 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl shadow-lg">
+                        <i data-lucide="activity" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider">Pump Status</span>
+                </div>
+                <h2 id="pump-status" class="text-4xl font-black text-slate-300 italic uppercase mb-4">OFF</h2>
+                <div class="flex gap-3">
+                    <button id="start-btn" class="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg flex items-center justify-center gap-2">
+                        <i data-lucide="play" class="w-4 h-4"></i>
+                        Start
+                    </button>
+                    <button id="stop-btn" class="flex-1 bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg flex items-center justify-center gap-2">
+                        <i data-lucide="square" class="w-4 h-4"></i>
+                        Stop
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dashboard Section -->
+        <div id="dashboard-section" class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            <div class="lg:col-span-2 glass-card p-8 slide-up">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-xl font-bold text-slate-200 flex items-center gap-3">
+                        <div class="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-lg">
+                            <i data-lucide="line-chart" class="w-5 h-5 text-white"></i>
+                        </div>
+                        Moisture Trend Analysis
+                    </h3>
+                    <span class="text-sm text-slate-400 bg-slate-800/50 px-3 py-1 rounded-full">Last 10 Readings</span>
+                </div>
+                <canvas id="moistureChart" height="140"></canvas>
+            </div>
+
+            <div class="glass-card p-8 flex flex-col justify-between slide-up">
+                <div>
+                    <h3 class="text-emerald-400 font-bold text-xl mb-6 flex items-center gap-2">
+                        <i data-lucide="brain" class="w-6 h-6"></i>
+                        AI Decision Engine
+                    </h3>
+                    <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-5 mb-6">
+                        <p id="decision-reason" class="text-slate-300 italic font-light leading-relaxed">
+                            "Initializing AI engine to analyze soil parameters and weather forecasts..."
+                        </p>
+                    </div>
+                </div>
+                <div>
+                    <p class="text-slate-500 text-xs uppercase font-bold tracking-widest mb-2">Irrigation Volume</p>
+                    <div class="flex items-baseline gap-2">
+                        <span id="water-amount" class="text-6xl font-black metric-value">0</span>
+                        <span class="text-emerald-400 font-bold text-lg">Liters</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics Section -->
+        <div id="analytics-section" class="hidden">
+            <div class="glass-card p-8 slide-up mb-8">
+                <h2 class="text-2xl font-bold text-slate-200 mb-6 flex items-center gap-3">
+                    <i data-lucide="bar-chart-3" class="w-6 h-6 text-emerald-400"></i>
+                    Advanced Analytics
+                </h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-slate-800/50 rounded-xl p-6">
+                        <p class="text-slate-400 text-sm mb-2">Total Water Used (Last 7 Days)</p>
+                        <p id="total-water" class="text-4xl font-black text-emerald-400">--L</p>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-xl p-6">
+                        <p class="text-slate-400 text-sm mb-2">Avg Soil Moisture</p>
+                        <p id="avg-moisture" class="text-4xl font-black text-blue-400">--%</p>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-xl p-6">
+                        <p class="text-slate-400 text-sm mb-2">Irrigation Events</p>
+                        <p id="irrigation-count" class="text-4xl font-black text-orange-400">--</p>
+                    </div>
+                    <div class="bg-slate-800/50 rounded-xl p-6">
+                        <p class="text-slate-400 text-sm mb-2">System Efficiency</p>
+                        <p id="efficiency" class="text-4xl font-black text-purple-400">--%</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Data Controls (replaces manual forms) -->
+        <div class="glass-card p-8 slide-up mb-8">
+            <div class="flex items-center justify-between mb-6">
+                <h3 class="text-xl font-bold text-slate-200 flex items-center gap-3">
+                    <div class="p-2 bg-gradient-to-br from-violet-500 to-indigo-600 rounded-lg">
+                        <i data-lucide="cpu" class="w-5 h-5 text-white"></i>
+                    </div>
+                    Live Data Controls
+                </h3>
+                <span class="text-xs text-slate-400 bg-slate-800/60 border border-slate-700 px-3 py-1.5 rounded-full">
+                    🤖 Automated — Data from API &amp; AI simulation
+                </span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-6 hover:border-sky-500/50 transition-all">
+                    <div class="flex items-center gap-3 mb-3">
+                        <div class="p-2 bg-gradient-to-br from-sky-500 to-blue-600 rounded-xl shadow-lg">
+                            <i data-lucide="cloud-sun" class="w-5 h-5 text-white"></i>
+                        </div>
+                        <div>
+                            <p class="text-slate-200 font-bold">Live Weather Fetch</p>
+                            <p class="text-slate-400 text-xs">Open-Meteo API • Real-time</p>
+                        </div>
+                    </div>
+                    <p class="text-slate-400 text-sm mb-5 leading-relaxed">Pulls current temperature, humidity, rainfall &amp; wind speed for the active field's GPS coordinates. Auto-runs daily at <span class="text-sky-400 font-semibold">6:00 AM</span>.</p>
+                    <button id="fetch-weather-btn" class="w-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg flex items-center justify-center gap-2">
+                        <i data-lucide="cloud-download" class="w-4 h-4"></i>
+                        Fetch Live Weather Now
+                    </button>
+                </div>
+                <div class="bg-slate-800/50 border border-slate-700 rounded-2xl p-6 hover:border-emerald-500/50 transition-all">
+                    <div class="flex items-center gap-3 mb-3">
+                        <div class="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-xl shadow-lg">
+                            <i data-lucide="activity" class="w-5 h-5 text-white"></i>
+                        </div>
+                        <div>
+                            <p class="text-slate-200 font-bold">Soil Moisture Simulation</p>
+                            <p class="text-slate-400 text-xs">AI Model • Physics-based</p>
+                        </div>
+                    </div>
+                    <p class="text-slate-400 text-sm mb-5 leading-relaxed">Calculates realistic soil moisture using evaporation, rainfall, temperature &amp; past irrigation. Auto-runs every <span class="text-emerald-400 font-semibold">1 hour</span>.</p>
+                    <button id="simulate-sensor-btn" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg flex items-center justify-center gap-2">
+                        <i data-lucide="zap" class="w-4 h-4"></i>
+                        Run Sensor Simulation Now
+                    </button>
+                </div>
+            </div>
+            <div id="live-data-status" class="mt-5 hidden">
+                <div class="bg-slate-900/60 border border-slate-700 rounded-xl px-5 py-3 flex items-center gap-3">
+                    <i data-lucide="info" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                    <p id="live-data-msg" class="text-slate-300 text-sm"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Add Field Section -->
+        <div class="glass-card p-8 slide-up mb-8">
+            <h3 class="text-xl font-bold text-slate-200 mb-6 flex items-center gap-3">
+                <div class="p-2 bg-gradient-to-br from-emerald-500 to-teal-600 rounded-lg">
+                    <i data-lucide="map-pin" class="w-5 h-5 text-white"></i>
+                </div>
+                Register New Field
+            </h3>
+            <form id="add-field-form" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Field Location</label>
+                    <input type="text" id="field-location" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g., Mumbai, Delhi" required>
+                </div>
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Field Area (m²)</label>
+                    <input type="number" id="field-area" min="1" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" placeholder="e.g., 5000" required>
+                </div>
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Crop Type</label>
+                    <select id="field-crop" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+                        <option value="">-- Select Crop --</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Soil Type</label>
+                    <select id="field-soil" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500" required>
+                        <option value="">-- Select Soil Type --</option>
+                    </select>
+                </div>
+                <div class="md:col-span-2 lg:col-span-2 flex items-end">
+                    <button type="submit" class="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg flex items-center justify-center gap-2">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        Register Field & Fetch Coordinates
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- All Fields List -->
+        <div class="glass-card p-8 slide-up mb-8">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-slate-200 flex items-center gap-3">
+                    <div class="p-2 bg-gradient-to-br from-teal-500 to-cyan-600 rounded-lg">
+                        <i data-lucide="list" class="w-5 h-5 text-white"></i>
+                    </div>
+                    Registered Fields
+                </h3>
+                <button id="refresh-fields-btn" class="text-sm text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 rounded-lg transition-all flex items-center gap-2">
+                    <i data-lucide="refresh-cw" class="w-3 h-3"></i> Refresh
+                </button>
+            </div>
+            <div id="fields-list" class="space-y-3">
+                <p class="text-slate-400 text-sm italic">Loading fields...</p>
+            </div>
+        </div>
+
+    <!-- Settings Modal -->
+
+    <div id="settings-modal" class="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm flex items-center justify-center z-50 hidden">
+        <div class="glass-card p-8 w-full max-w-md mx-4">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-slate-200 flex items-center gap-3">
+                    <div class="p-2 bg-gradient-to-br from-purple-500 to-pink-600 rounded-lg">
+                        <i data-lucide="settings" class="w-5 h-5 text-white"></i>
+                    </div>
+                    System Settings
+                </h3>
+                <button id="close-settings" class="text-slate-400 hover:text-slate-200 transition-colors">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+            <form id="settings-form" class="space-y-4">
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Field ID</label>
+                    <input type="number" id="field-id-input" value="1" min="1" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500" required>
+                </div>
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Moisture Threshold (%)</label>
+                    <input type="number" id="moisture-threshold" value="40" min="0" max="100" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500" required>
+                </div>
+                <div>
+                    <label class="block text-slate-300 text-sm font-medium mb-2">Auto-Irrigation</label>
+                    <select id="auto-irrigation" class="w-full bg-slate-800 border border-slate-600 rounded-lg px-4 py-3 text-slate-200 focus:outline-none focus:ring-2 focus:ring-purple-500">
+                        <option value="enabled">Enabled</option>
+                        <option value="disabled">Disabled</option>
+                    </select>
+                </div>
+                <button type="submit" class="w-full bg-gradient-to-r from-purple-500 to-pink-600 hover:from-purple-600 hover:to-pink-700 text-white font-bold py-3 px-4 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg flex items-center justify-center gap-2">
+                    <i data-lucide="save" class="w-4 h-4"></i>
+                    Save Settings
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Use field_id 1 from your SQL seed data
+        let FIELD_ID = 1; 
+        let moistureChart;
+        let refreshInterval = null; // Prevent duplicate intervals
+
+        async function refreshData() {
+            try {
+                // 1. Fetch overall status with timeout
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 5000);
+                
+                const statusRes = await fetch(`http://localhost:3000/system-status?field_id=${FIELD_ID}`, {
+                    signal: controller.signal
+                });
+                
+                clearTimeout(timeoutId);
+                
+                if (!statusRes.ok) {
+                    console.error('Status fetch failed:', statusRes.status);
+                    if (statusRes.status === 404) {
+                        alert('Field not found. Please select an active field.');
+                    }
+                    return;
+                }
+                
+                const data = await statusRes.json();
+                console.log('Data received:', data);
+
+                // Update UI Elements with null checks
+                if (data.latest_moisture) {
+                    const moistureVal = data.latest_moisture.soil_moisture.toFixed(1);
+                    document.getElementById('moisture-val').innerText = `${moistureVal}%`;
+                    document.getElementById('moisture-bar').style.width = `${moistureVal}%`;
+                }
+                
+                if (data.latest_weather) {
+                    document.getElementById('temp-val').innerText = `${data.latest_weather.temperature}°C`;
+                    document.getElementById('rain-val').innerText = `${data.latest_weather.rainfall_mm}mm`;
+                }
+                
+                if (data.last_irrigation) {
+                    const pump = document.getElementById('pump-status');
+                    pump.innerText = data.last_irrigation.status;
+                    pump.className = `text-4xl font-black ${data.last_irrigation.status === 'ON' ? 'text-emerald-400' : 'text-slate-300'} italic uppercase mb-4`;
+
+                    // AI Decision Engine - Generate smart recommendation
+                    let aiRecommendation = data.last_irrigation.reason;
+                    if (data.latest_moisture && data.latest_moisture.soil_moisture < 40) {
+                        aiRecommendation = `🚨 CRITICAL: Soil moisture at ${data.latest_moisture.soil_moisture.toFixed(1)}% - Irrigation needed soon to prevent crop stress.`;
+                    } else if (data.latest_moisture && data.latest_moisture.soil_moisture < 50) {
+                        aiRecommendation = `⚠️ WARNING: Soil moisture declining to ${data.latest_moisture.soil_moisture.toFixed(1)}% - Monitor closely and prepare irrigation.`;
+                    } else if (data.latest_moisture && data.latest_moisture.soil_moisture > 75) {
+                        aiRecommendation = `✅ OPTIMAL: Soil is well-hydrated at ${data.latest_moisture.soil_moisture.toFixed(1)}% - No irrigation needed today.`;
+                    } else if (data.latest_weather && data.latest_weather.temperature > 30) {
+                        aiRecommendation = `🌡️ High temp (${data.latest_weather.temperature}°C) - Increase monitoring. Evaporation is high.`;
+                    } else if (data.latest_weather && data.latest_weather.rainfall_mm > 5) {
+                        aiRecommendation = `🌧️ Recent rainfall detected (${data.latest_weather.rainfall_mm}mm) - Soil moisture should improve naturally.`;
+                    } else {
+                        aiRecommendation = `"${data.last_irrigation.reason}"`;
+                    }
+                    document.getElementById('decision-reason').innerText = aiRecommendation;
+                    document.getElementById('water-amount').innerText = Math.round(data.last_irrigation.water_amount);
+                } else {
+                    document.getElementById('decision-reason').innerText = "No irrigation data yet. System initializing...";
+                    document.getElementById('water-amount').innerText = "0";
+                }
+
+                // 2. Fetch History for Chart
+                const historyRes = await fetch(`http://localhost:3000/sensor-data?field_id=${FIELD_ID}`);
+                const historyData = await historyRes.json();
+                
+                if (historyData && historyData.length > 0) {
+                    const labels = historyData.map(d => new Date(d.recorded_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})).reverse();
+                    const values = historyData.map(d => d.soil_moisture).reverse();
+                    renderChart(labels, values);
+                }
+            } catch (err) {
+                console.error("Fetch Error:", err);
+                console.error("Make sure the backend server is running on http://localhost:3000");
+            }
+        }
+
+        function renderChart(labels, values) {
+            const ctx = document.getElementById('moistureChart').getContext('2d');
+            if (moistureChart) moistureChart.destroy();
+
+            moistureChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: values,
+                        borderColor: '#10b981',
+                        borderWidth: 4,
+                        backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#10b981',
+                        pointBorderColor: '#10b981',
+                        pointBorderWidth: 2,
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, max: 100, grid: { color: '#475569' } },
+                        x: { grid: { display: false }, ticks: { color: '#cbd5e1' } }
+                    }
+                }
+            });
+        }
+
+        // Initialize icons & nav state
+        lucide.createIcons();
+        
+        // Show dashboard section by default (hidden until login)
+        document.getElementById('dashboard-section').classList.remove('hidden');
+        document.getElementById('analytics-section').classList.add('hidden');
+        document.getElementById('dashboard-btn').classList.add('text-emerald-400');
+
+        // Health check disabled - data refresh will show real connection status
+        // Removed to prevent false error messages
+
+        // Manual control buttons
+        document.getElementById('start-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('start-btn');
+            btn.classList.add('btn-loading');
+            btn.innerHTML = '<i data-lucide="loader" class="inline w-4 h-4 mr-1 animate-spin"></i> Starting...';
+            try {
+                const response = await fetch('http://localhost:3000/manual-irrigation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ field_id: FIELD_ID, action: 'start', water_amount: 100 })
+                });
+                const data = await response.json();
+                alert(data.message);
+                refreshData(); // Refresh UI
+            } catch (err) {
+                console.error('Start irrigation failed:', err);
+                alert('Failed to start irrigation');
+            } finally {
+                btn.classList.remove('btn-loading');
+                btn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i> Start';
+                lucide.createIcons();
+            }
+        });
+
+        document.getElementById('stop-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('stop-btn');
+            btn.classList.add('btn-loading');
+            btn.innerHTML = '<i data-lucide="loader" class="inline w-4 h-4 mr-1 animate-spin"></i> Stopping...';
+            try {
+                const response = await fetch('http://localhost:3000/manual-irrigation', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ field_id: FIELD_ID, action: 'stop' })
+                });
+                const data = await response.json();
+                alert(data.message);
+                refreshData(); // Refresh UI
+            } catch (err) {
+                console.error('Stop irrigation failed:', err);
+                alert('Failed to stop irrigation');
+            } finally {
+                btn.classList.remove('btn-loading');
+                btn.innerHTML = '<i data-lucide="square" class="w-4 h-4"></i> Stop';
+                lucide.createIcons();
+            }
+        });
+
+        // ===== LIVE DATA CONTROLS =====
+        function showLiveStatus(msg, isError = false) {
+            const bar = document.getElementById('live-data-status');
+            const txt = document.getElementById('live-data-msg');
+            txt.textContent = msg;
+            bar.classList.remove('hidden');
+            const icon = bar.querySelector('i');
+            icon.setAttribute('data-lucide', isError ? 'alert-triangle' : 'check-circle');
+            icon.className = `w-4 h-4 shrink-0 ${isError ? 'text-red-400' : 'text-emerald-400'}`;
+            lucide.createIcons();
+            setTimeout(() => bar.classList.add('hidden'), 5000);
+        }
+
+        document.getElementById('fetch-weather-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('fetch-weather-btn');
+            btn.classList.add('btn-loading');
+            btn.innerHTML = '<i data-lucide="loader" class="inline w-4 h-4 mr-2 animate-spin"></i> Fetching...';
+            try {
+                const res = await fetch(`http://localhost:3000/weather?field_id=${FIELD_ID}`);
+                const data = await res.json();
+                if (res.ok) {
+                    alert(`✅ Weather: ${data.temperature}°C, Rainfall: ${data.rainfall}mm`);
+                    refreshData();
+                } else {
+                    alert('Failed: ' + (data.error || 'Weather fetch failed'));
+                }
+            } catch (err) {
+                alert('Error: Backend not responding. Check if server is running.');
+            } finally {
+                btn.classList.remove('btn-loading');
+                btn.innerHTML = '<i data-lucide="cloud-download" class="w-4 h-4"></i> Fetch Live Weather Now';
+                lucide.createIcons();
+            }
+        });
+
+        document.getElementById('simulate-sensor-btn').addEventListener('click', async () => {
+            const btn = document.getElementById('simulate-sensor-btn');
+            btn.classList.add('btn-loading');
+            btn.innerHTML = '<i data-lucide="loader" class="inline w-4 h-4 mr-2 animate-spin"></i> Simulating...';
+            try {
+                const res = await fetch(`http://localhost:3000/simulate-sensors?field_id=${FIELD_ID}`);
+                const data = await res.json();
+                if (res.ok) {
+                    alert(`✅ Sensor: Soil Moisture: ${data.soil_moisture?.toFixed(1)}%`);
+                    refreshData();
+                } else {
+                    alert('Failed: ' + (data.error || 'Simulation failed'));
+                }
+            } catch (err) {
+                alert('Error: Backend not responding. Check if server is running.');
+            } finally {
+                btn.classList.remove('btn-loading');
+                btn.innerHTML = '<i data-lucide="zap" class="w-4 h-4"></i> Run Sensor Simulation Now';
+                lucide.createIcons();
+            }
+        });
+
+        // Settings modal
+        document.getElementById('settings-btn').addEventListener('click', () => {
+            document.getElementById('settings-modal').classList.remove('hidden');
+            lucide.createIcons(); // Ensure icons in modal are rendered
+        });
+
+        document.getElementById('close-settings').addEventListener('click', () => {
+            document.getElementById('settings-modal').classList.add('hidden');
+        });
+
+        document.getElementById('settings-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const fieldId = document.getElementById('field-id-input').value;
+            const threshold = document.getElementById('moisture-threshold').value;
+            const autoIrrigation = document.getElementById('auto-irrigation').value;
+            
+            // Save settings (for now, just alert and update FIELD_ID if changed)
+            alert(`Settings saved!\nField ID: ${fieldId}\nMoisture Threshold: ${threshold}%\nAuto-Irrigation: ${autoIrrigation}`);
+            
+            // Update global FIELD_ID if changed
+            if (parseInt(fieldId) !== FIELD_ID) {
+                FIELD_ID = parseInt(fieldId);
+                refreshData(); // Refresh with new field
+            }
+            
+            document.getElementById('settings-modal').classList.add('hidden');
+        });
+
+        // Dashboard & Analytics Navigation
+        document.getElementById('dashboard-btn').addEventListener('click', () => {
+            document.getElementById('dashboard-section').classList.remove('hidden');
+            document.getElementById('analytics-section').classList.add('hidden');
+            document.getElementById('dashboard-btn').classList.add('text-emerald-400');
+            document.getElementById('analytics-btn').classList.remove('text-emerald-400');
+        });
+
+        document.getElementById('analytics-btn').addEventListener('click', async () => {
+            document.getElementById('dashboard-section').classList.add('hidden');
+            document.getElementById('analytics-section').classList.remove('hidden');
+            document.getElementById('analytics-btn').classList.add('text-emerald-400');
+            document.getElementById('dashboard-btn').classList.remove('text-emerald-400');
+            
+            // Fetch analytics data
+            try {
+                const logsRes = await fetch(`http://localhost:3000/irrigation-logs?field_id=${FIELD_ID}`);
+                const logs = await logsRes.json();
+                
+                const sensorRes = await fetch(`http://localhost:3000/sensor-data?field_id=${FIELD_ID}`);
+                const sensors = await sensorRes.json();
+                
+                // Calculate metrics
+                const totalWater = logs.reduce((sum, log) => sum + (log.water_amount || 0), 0);
+                const avgMoisture = sensors.length > 0 ? (sensors.reduce((sum, s) => sum + s.soil_moisture, 0) / sensors.length).toFixed(1) : 0;
+                const irrigationCount = logs.filter(l => l.status === 'ON').length;
+                const efficiency = irrigationCount > 0 ? Math.round((totalWater / (irrigationCount * 100)) * 100) : 0;
+                
+                document.getElementById('total-water').innerText = Math.round(totalWater) + 'L';
+                document.getElementById('avg-moisture').innerText = avgMoisture + '%';
+                document.getElementById('irrigation-count').innerText = irrigationCount;
+                document.getElementById('efficiency').innerText = efficiency + '%';
+            } catch (err) {
+                console.error('Analytics fetch failed:', err);
+            }
+        });
+
+        // ===== LOGIN SYSTEM =====
+        function checkLogin() {
+            const user = localStorage.getItem('currentUser');
+            if (user) {
+                const userData = JSON.parse(user);
+                loginUser(userData);
+            }
+        }
+
+        async function loginUser(userData) {
+            try {
+                // Save user to database
+                const saveRes = await fetch('http://localhost:3000/save-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: userData.name, email: userData.email })
+                });
+                const saveData = await saveRes.json();
+                
+                // Store user with ID from database
+                userData.userId = saveData.userId;
+                localStorage.setItem('currentUser', JSON.stringify(userData));
+                
+                document.getElementById('login-modal').style.display = 'none';
+                document.getElementById('dashboard-container').classList.remove('hidden');
+                document.getElementById('username-display').innerText = userData.name;
+                
+                // Show user info in header
+                console.log('User saved to database:', saveData);
+                lucide.createIcons();
+                
+                // Load user's previous fields
+                await loadUserFields(userData.userId);
+                
+                refreshData();
+                loadDropdowns();
+                
+                // Start polling - clear any previous interval first
+                if (refreshInterval) clearInterval(refreshInterval);
+                refreshInterval = setInterval(refreshData, 10000);
+            } catch (err) {
+                console.error('Error saving user:', err);
+                alert('Error saving user information');
+            }
+        }
+
+        async function loadUserFields(userId) {
+            try {
+                const res = await fetch(`http://localhost:3000/user-fields?user_id=${userId}`);
+                const userFields = await res.json();
+                
+                if (userFields && userFields.length > 0) {
+                    // Auto-load first field
+                    FIELD_ID = userFields[0].id;
+                    document.getElementById('field-id-input').value = FIELD_ID;
+                    console.log(`✅ Loaded user's field: ${userFields[0].location} (ID: ${FIELD_ID})`);
+                }
+                
+                loadFieldsList();
+            } catch (err) {
+                console.error('Error loading user fields:', err);
+                loadFieldsList();
+            }
+        }
+
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const name = document.getElementById('login-name').value.trim();
+            const email = document.getElementById('login-email').value.trim();
+            
+            if (name && email) {
+                const userData = { name, email };
+                loginUser(userData);
+            } else {
+                alert('Please enter both name and email');
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => {
+            localStorage.removeItem('currentUser');
+            if (refreshInterval) { clearInterval(refreshInterval); refreshInterval = null; }
+            document.getElementById('dashboard-container').classList.add('hidden');
+            document.getElementById('login-modal').style.display = '';
+            document.getElementById('login-name').value = '';
+            document.getElementById('login-email').value = '';
+        });
+
+        // Check login on page load
+        checkLogin();
+
+        // ===== FIELDS MANAGEMENT =====
+        async function loadDropdowns() {
+            try {
+                const [cropsRes, soilRes] = await Promise.all([
+                    fetch('http://localhost:3000/crops'),
+                    fetch('http://localhost:3000/soil-types')
+                ]);
+                const crops = await cropsRes.json();
+                const soils = await soilRes.json();
+
+                const cropSelect = document.getElementById('field-crop');
+                const soilSelect = document.getElementById('field-soil');
+
+                cropSelect.innerHTML = '<option value="">-- Select Crop --</option>' +
+                    crops.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                soilSelect.innerHTML = '<option value="">-- Select Soil Type --</option>' +
+                    soils.map(s => `<option value="${s.id}">${s.name} (retention: ${s.retention_factor})</option>`).join('');
+            } catch (err) {
+                console.error('Failed to load dropdowns:', err);
+            }
+        }
+
+        async function loadFieldsList() {
+            try {
+                const res = await fetch('http://localhost:3000/fields');
+                const fields = await res.json();
+                const container = document.getElementById('fields-list');
+                if (!fields || fields.length === 0) {
+                    container.innerHTML = '<p class="text-slate-400 text-sm italic">No fields registered yet.</p>';
+                    return;
+                }
+                container.innerHTML = fields.map(f => `
+                    <div class="flex items-center justify-between bg-slate-800/50 border border-slate-700 rounded-xl px-5 py-4 hover:border-emerald-500/50 transition-all">
+                        <div class="flex items-center gap-4">
+                            <div class="p-2 bg-emerald-500/20 rounded-lg">
+                                <i data-lucide="map" class="w-4 h-4 text-emerald-400"></i>
+                            </div>
+                            <div>
+                                <p class="text-slate-200 font-semibold">Field #${f.id} — ${f.location}</p>
+                                <p class="text-slate-400 text-xs mt-0.5">🌾 ${f.crop} | 🪨 ${f.soil_type} | 📐 ${f.field_area} m²</p>
+                                <p class="text-slate-500 text-xs">📍 ${f.latitude?.toFixed(4)}, ${f.longitude?.toFixed(4)}</p>
+                            </div>
+                        </div>
+                        <button onclick="switchField(${f.id})" class="text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-400 px-3 py-1.5 rounded-lg transition-all">
+                            ${FIELD_ID === f.id ? '✅ Active' : 'Switch to'}
+                        </button>
+                    </div>
+                `).join('');
+                lucide.createIcons();
+            } catch (err) {
+                console.error('Failed to load fields:', err);
+                document.getElementById('fields-list').innerHTML = '<p class="text-red-400 text-sm">Failed to load fields. Is the backend running?</p>';
+            }
+        }
+
+        function switchField(id) {
+            FIELD_ID = id;
+            document.getElementById('field-id-input').value = id;
+            refreshData();
+            loadFieldsList(); // Refresh to update active button
+            // Show a quick confirmation
+            const btn = event.target;
+            btn.textContent = '✅ Switched!';
+            setTimeout(() => loadFieldsList(), 1500);
+        }
+
+        // Add Field form submission
+        document.getElementById('add-field-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = e.target.querySelector('button[type="submit"]');
+            btn.classList.add('btn-loading');
+            btn.innerHTML = '<i data-lucide="loader" class="inline w-4 h-4 mr-2 animate-spin"></i> Fetching coordinates...';
+            lucide.createIcons();
+            try {
+                const user = JSON.parse(localStorage.getItem('currentUser') || '{}');
+                const userId = user.userId || 1;
+                const location = document.getElementById('field-location').value;
+                const area = document.getElementById('field-area').value;
+                const cropId = document.getElementById('field-crop').value;
+                const soilId = document.getElementById('field-soil').value;
+                const url = `http://localhost:3000/add-field?user_id=${userId}&crop_id=${cropId}&soil_type_id=${soilId}&field_area=${area}&location=${encodeURIComponent(location)}`;
+                const res = await fetch(url);
+                const data = await res.json();
+                if (res.ok) {
+                    alert(`✅ ${data.message}\n📍 Lat: ${data.latitude}, Lng: ${data.longitude}`);
+                    e.target.reset();
+                    loadFieldsList();
+                } else {
+                    alert('❌ Error: ' + (data.error || 'Failed to add field'));
+                }
+            } catch (err) {
+                alert('❌ Failed to connect to backend. Make sure the server is running.');
+                console.error(err);
+            } finally {
+                btn.classList.remove('btn-loading');
+                btn.innerHTML = '<i data-lucide="plus-circle" class="w-4 h-4"></i> Register Field & Fetch Coordinates';
+                lucide.createIcons();
+            }
+        });
+
+        document.getElementById('refresh-fields-btn').addEventListener('click', loadFieldsList);
+
+    </script>
+
+    <!-- Footer -->
+    <footer class="mt-12 glass-card p-6 text-center">
+        <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-2">
+                <i data-lucide="copyright" class="w-4 h-4 text-slate-400"></i>
+                <span class="text-slate-400 text-sm">2026 SmartIrrigate Pro. All rights reserved.</span>
+            </div>
+            <div class="flex items-center gap-6">
+                <a href="#" class="text-slate-400 hover:text-emerald-400 transition-colors text-sm">Privacy Policy</a>
+                <a href="#" class="text-slate-400 hover:text-emerald-400 transition-colors text-sm">Terms of Service</a>
+                <a href="#" class="text-slate-400 hover:text-emerald-400 transition-colors text-sm">Support</a>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-slate-400 text-sm">Powered by AI & IoT</span>
+                <i data-lucide="zap" class="w-4 h-4 text-emerald-400"></i>
+            </div>
+        </div>
+    </footer>
+    </div> <!-- Close dashboard-container -->
+</body>
+</html>
